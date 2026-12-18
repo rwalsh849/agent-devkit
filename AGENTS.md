@@ -1,5 +1,7 @@
 # Agent Operational Guide (`rule0`)
 
+> **Adopting `rule0` in another repository?** Do **not** follow the maintainer rules below — follow [`skills/adopt-rule0/SKILL.md`](skills/adopt-rule0/SKILL.md) and [`HARNESS_INTEGRATION.md`](HARNESS_INTEGRATION.md) to mount `.rule0`, run `--baseline-report`, generate `.agents/rule0.json` and `docs/agents/DOMAIN_PROBES.md`, and configure hooks and air-gap exclusions.
+
 This repository is the shared, harness-agnostic foundation for disciplined agentic development across multiple projects. Keep this root guide crisp (`< 24,000` bytes).
 
 ## Core Standards

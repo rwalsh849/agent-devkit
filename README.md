@@ -6,6 +6,51 @@ Shared, harness-agnostic standards, Open Agent Skills, pure-stdlib mechanical en
 
 Projects using AI coding agents rapidly accumulate duplicated governance rules, AST guards, PR merge-train tooling, and session checklists that drift apart across repositories. `rule0` extracts the ~80% that is domain-agnostic into one version-pinned repository while keeping each consumer repo's domain layer thin via `.agents/rule0.json` and an optional `scripts/rule0_repo_checks.py` plugin.
 
+## Getting Started (For Humans & AI Agents)
+
+Works out of the box with **Antigravity, Claude Code, OpenAI Codex, Devin, Cursor, Windsurf, Copilot, or plain CLI**.
+
+### Option A — One-Prompt Agent Onboarding (Recommended)
+
+Paste this prompt into your AI coding agent inside any new or existing ("brownfield") repository:
+
+```markdown
+Attach https://github.com/rwalsh849/rule0.git as a Git submodule at `.rule0` pinned to `v0.5.1`,
+then follow `.rule0/skills/adopt-rule0/SKILL.md` end-to-end:
+1. Discover this repo's architecture and generate `.agents/rule0.json` (plus `.agents/skills.json`
+   and, if using Antigravity, `.agents/plugins.json`).
+2. Run `python3 .rule0/rule0/guard.py --repo-root . --baseline-report --json`. If legacy violations
+   exist, lock clean directories in `locked_clean_paths` and configure decreasing-only `ratchet_caps`
+   (never use `# rule0-ok: legacy`) while enforcing zero new debt on Day 1 via `--check-diff`.
+3. Draft a project-tailored `docs/agents/DOMAIN_PROBES.md` covering this repo's real failure modes.
+4. Install portable Git hooks (`sh .rule0/enforcement/git-hooks/install_hooks.sh`), configure the
+   Dev-Governance Air-Gap (excluding `.rule0/`, `.agents/`, `docs/agents/` from deploys), and add a
+   compact root `AGENTS.md`.
+Stop and present the baseline report, proposed `DOMAIN_PROBES.md`, and verification output for review
+before committing or merging to `main`.
+```
+
+### Option B — Manual 3-Command Setup
+
+```bash
+git submodule add https://github.com/rwalsh849/rule0.git .rule0
+git -C .rule0 checkout v0.5.1
+python3 .rule0/rule0/guard.py --repo-root . --baseline-report --json
+sh .rule0/enforcement/git-hooks/install_hooks.sh
+```
+
+See [`HARNESS_INTEGRATION.md`](HARNESS_INTEGRATION.md) for harness-specific wiring (Antigravity, Devin, Codex, Claude Code, Cursor, GitHub Actions CI) and [`examples/`](examples/) for starter `.agents/rule0.json` manifests.
+
+### Day-2 Daily Workflows
+
+| When You Want To… | Skill / Command |
+| :--- | :--- |
+| Onboard a new or brownfield repo | [`skills/adopt-rule0/SKILL.md`](skills/adopt-rule0/SKILL.md) + `rule0/guard.py --baseline-report` |
+| Cold-audit your diff before committing/merging | [`skills/rule0-diff-audit/SKILL.md`](skills/rule0-diff-audit/SKILL.md) + `rule0/guard.py --check --check-diff` |
+| Run a proactive codebase / live-system audit | [`skills/looking-for-trouble/SKILL.md`](skills/looking-for-trouble/SKILL.md) |
+| Distill proven prototypes & ledger runs into `spec/` (SDID) | [`skills/spec-distill-and-audit/SKILL.md`](skills/spec-distill-and-audit/SKILL.md) + `rule0/spec.py --check --verify-ledger` |
+| Run a pre-close audit (`ssc`) or tear down a worktree (`ctw`) | [`skills/session-shutdown-check/SKILL.md`](skills/session-shutdown-check/SKILL.md) / [`skills/close-the-worktree/SKILL.md`](skills/close-the-worktree/SKILL.md) |
+
 ## Engineering Philosophy: Spec-Driven Iterative Development (SDID)
 
 Traditional Spec-Driven Development (SDD) assumes you can write a perfect specification up front before writing code (`write spec -> generate code`). That assumption breaks down in empirical R&D, machine learning, robotics, and exploratory product work—where physical constraints, latency budgets, thresholds, and operator ergonomics only emerge through trial and error against real data and real hardware. Yet the opposite extreme—leaving hard-won discoveries buried inside throwaway prototypes, glue scripts, and PR threads—erodes institutional memory and invites agents to repeat failed experiments.
