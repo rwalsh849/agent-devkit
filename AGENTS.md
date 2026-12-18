@@ -5,6 +5,7 @@ This repository is the shared, harness-agnostic foundation for agentic developme
 ## Core Standards
 
 - **Rule 0 (Zero Hacks, Fail-Closed Defaults, Zero Shims):** [`standards/RULE0.md`](standards/RULE0.md) — enforced mechanically on this repo via `python3 core/rule0_guard.py --repo-root . --check --no-cache`.
+- **Evidence-Backed (Two-Stroke) SDD:** [`standards/EVIDENCE_BACKED_SDD.md`](standards/EVIDENCE_BACKED_SDD.md) — validated via `core/spec_guard.py` and audited via `skills/spec-distill-and-audit/SKILL.md`.
 - **GitHub Workflow, Clickable Links & Human Gates:** [`standards/GITHUB_WORKFLOW.md`](standards/GITHUB_WORKFLOW.md).
 - **Proactive Audits ("Looking for Trouble"):** [`standards/LOOKING_FOR_TROUBLE.md`](standards/LOOKING_FOR_TROUBLE.md).
 - **Parallel Work Queue & Rolling Integration Train:** [`standards/WORK_QUEUE_AND_TRAIN.md`](standards/WORK_QUEUE_AND_TRAIN.md).

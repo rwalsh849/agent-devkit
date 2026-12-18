@@ -16,6 +16,7 @@ dev = ["pytest>=8.0"]
 
 [project.scripts]
 devkit-rule0 = "core.rule0_guard:main"
+devkit-spec-guard = "core.spec_guard:main"
 devkit-ledger = "core.ledger_core:main"
 devkit-queue = "core.work_queue:main"
 devkit-train-sweep = "core.train_sweep:main"
