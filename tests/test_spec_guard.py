@@ -400,6 +400,88 @@ class TestSpecGuard(unittest.TestCase):
             with self.assertRaises(SpecGuardError):
                 parse_yaml_subset_frontmatter(bad, source="bad.md")
 
+    def test_symlink_escapes_fail_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            root = base / "repo"
+            outside = base / "outside"
+            outside.mkdir()
+            _write_valid_spec_fixture(root)
+
+            ext_graph = outside / "graph.json"
+            ext_graph.write_text((root / "spec" / "architecture" / "system_graph.json").read_text(encoding="utf-8"), encoding="utf-8")
+            ext_schema = outside / "leak.schema.json"
+            ext_schema.write_text((root / "spec" / "schemas" / "telemetry.schema.json").read_text(encoding="utf-8"), encoding="utf-8")
+            ext_cap = outside / "CAP-002.md"
+            ext_cap.write_text((root / "spec" / "capabilities" / "CAP-001.md").read_text(encoding="utf-8"), encoding="utf-8")
+            ext_dec = outside / "DEC-003.md"
+            ext_dec.write_text((root / "spec" / "decisions" / "DEC-001.md").read_text(encoding="utf-8"), encoding="utf-8")
+            ext_contract = outside / "CONTRACT-002.md"
+            ext_contract.write_text("# External", encoding="utf-8")
+            ext_index = outside / "SPEC_INDEX.md"
+            ext_index.write_text("sentinel", encoding="utf-8")
+
+            # Replace system_graph, schema, add escaping cap/dec/contract symlinks
+            (root / "spec" / "architecture" / "system_graph.json").unlink()
+            (root / "spec" / "architecture" / "system_graph.json").symlink_to(ext_graph)
+            (root / "spec" / "schemas" / "telemetry.schema.json").unlink()
+            (root / "spec" / "schemas" / "telemetry.schema.json").symlink_to(ext_schema)
+            (root / "spec" / "capabilities" / "CAP-002.md").symlink_to(ext_cap)
+            (root / "spec" / "decisions" / "DEC-003.md").symlink_to(ext_dec)
+            (root / "spec" / "contracts" / "CONTRACT-002.md").symlink_to(ext_contract)
+
+            res = validate_spec(root)
+            self.assertFalse(res["ok"])
+            joined = "\n".join(res["errors"])
+            self.assertIn("escapes repo_root", joined)
+            self.assertIn("[Architecture]", joined)
+            self.assertIn("[Schemas]", joined)
+            self.assertIn("[Capabilities]", joined)
+            self.assertIn("[Decisions]", joined)
+            self.assertIn("[Contracts]", joined)
+
+            # Reset valid spec tree and test compiled index symlink escape
+            root2 = base / "repo2"
+            _write_valid_spec_fixture(root2)
+            (root2 / "spec" / "SPEC_INDEX.md").symlink_to(ext_index)
+            comp_res = compile_index(root2)
+            self.assertFalse(comp_res["ok"])
+            self.assertIn("escapes repo_root", "\n".join(comp_res["errors"]))
+            self.assertEqual(ext_index.read_text(encoding="utf-8"), "sentinel")
+
+            fresh_res = check_index_fresh(root2)
+            self.assertFalse(fresh_res["ok"])
+            self.assertIn("escapes repo_root", "\n".join(fresh_res["errors"]))
+
+    def test_json_float_overflow_1e999_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            _write_valid_spec_fixture(root)
+            schema_file = root / "spec" / "schemas" / "telemetry.schema.json"
+            schema_file.write_text(
+                '{"title": "Telemetry", "type": "object", "properties": {"x": {"default": 1e999}}}',
+                encoding="utf-8",
+            )
+            res = validate_spec(root)
+            self.assertFalse(res["ok"])
+            self.assertIn("Non-finite JSON float overflow is forbidden", "\n".join(res["errors"]))
+
+    def test_append_only_ledger_duplicate_run_ids_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            ledger = _write_valid_spec_fixture(root, with_ledger=False)
+            ledger.parent.mkdir(parents=True, exist_ok=True)
+            rows = [
+                {"run_id": "run-watchdog-01", "status": "ablation", "timestamp_utc": "2026-01-01T00:00:00Z"},
+                {"run_id": "run-watchdog-01", "status": "promoted", "timestamp_utc": "2026-01-02T00:00:00Z"},
+                {"run_id": "run-median-deadend", "status": "rejected_dead_end", "timestamp_utc": "2026-01-03T00:00:00Z"},
+            ]
+            ledger.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+
+            rc, out = _run_cli(["--repo-root", str(root), "--check", "--ledger-path", str(ledger), "--json"])
+            self.assertEqual(rc, 0, out)
+            self.assertTrue(json.loads(out)["ok"])
+
 
 if __name__ == "__main__":
     unittest.main()

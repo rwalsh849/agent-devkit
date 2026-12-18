@@ -123,6 +123,13 @@ def _reject_bad_json_constant(const_str: str) -> Any:
     raise SpecGuardError(f"Non-finite JSON constant is forbidden: {const_str!r}")
 
 
+def _parse_finite_json_float(raw: str) -> float:
+    val = float(raw)
+    if not math.isfinite(val):
+        raise SpecGuardError(f"Non-finite JSON float overflow is forbidden: {raw!r}")
+    return val
+
+
 def _strip_inline_comment(raw: str) -> str:
     """Strip unquoted `# ...` comment when preceded by whitespace or at index 0."""
     in_single = False
@@ -364,6 +371,17 @@ def parse_yaml_subset_frontmatter(text: str, *, source: str = "<markdown>") -> P
     return ParsedMarkdownSpec(frontmatter=data, body=body, headings=_extract_h2_headings(body))
 
 
+def _ensure_path_inside_root(candidate: Path, repo_root: Path, *, source: str) -> Tuple[Path, str]:
+    """Verify ``candidate`` (including symlinks) resolves strictly inside ``repo_root``."""
+    root_res = repo_root.resolve()
+    resolved = candidate.resolve()
+    try:
+        rel = resolved.relative_to(root_res).as_posix()
+    except ValueError as exc:
+        raise SpecGuardError(f"{source}: Path {candidate} escapes repo_root") from exc
+    return resolved, rel
+
+
 def resolve_inside_root(raw_path: str, repo_root: Path, *, field: str, source: str) -> Path:
     """Resolve a repo-relative path strictly inside ``repo_root`` (fail-closed path-traversal guard)."""
     if not isinstance(raw_path, str) or not raw_path.strip() or "\x00" in raw_path:
@@ -372,12 +390,7 @@ def resolve_inside_root(raw_path: str, repo_root: Path, *, field: str, source: s
     cand = Path(candidate_str)
     if cand.is_absolute() or (len(candidate_str) >= 2 and candidate_str[1] == ":"):
         raise SpecGuardError(f"{source}: Field {field!r} must be repo-relative, got {raw_path!r}")
-    root_res = repo_root.resolve()
-    resolved = (root_res / cand).resolve()
-    try:
-        resolved.relative_to(root_res)
-    except ValueError as exc:
-        raise SpecGuardError(f"{source}: Path {raw_path!r} in {field!r} escapes repo_root") from exc
+    resolved, _ = _ensure_path_inside_root(repo_root.resolve() / cand, repo_root, source=f"{source} ({field})")
     return resolved
 
 
@@ -442,7 +455,11 @@ def _load_json_object(path: Path, *, source: str) -> Dict[str, Any]:
     except (OSError, UnicodeDecodeError) as exc:
         raise SpecGuardError(f"{source}: Unreadable JSON file: {exc}") from exc
     try:
-        parsed = json.loads(raw, parse_constant=_reject_bad_json_constant)
+        parsed = json.loads(
+            raw,
+            parse_constant=_reject_bad_json_constant,
+            parse_float=_parse_finite_json_float,
+        )
     except json.JSONDecodeError as exc:
         raise SpecGuardError(f"{source}: Malformed JSON: {exc}") from exc
     if not isinstance(parsed, dict):
@@ -450,15 +467,25 @@ def _load_json_object(path: Path, *, source: str) -> Dict[str, Any]:
     return parsed
 
 
-def _validate_system_graph(spec_path: Path, spec_rel: str, errors: List[str]) -> Dict[str, Dict[str, Any]]:
+def _validate_system_graph(
+    spec_path: Path,
+    repo_root: Path,
+    spec_rel: str,
+    errors: List[str],
+) -> Dict[str, Dict[str, Any]]:
     graph_file = spec_path / "architecture" / "system_graph.json"
     source = f"{spec_rel}/architecture/system_graph.json"
-    if not graph_file.is_file():
+    try:
+        resolved_graph, source = _ensure_path_inside_root(graph_file, repo_root, source=source)
+    except SpecGuardError as exc:
+        errors.append(f"[Architecture] {exc}")
+        return {}
+    if not resolved_graph.is_file():
         errors.append(f"[Architecture] Missing required file {source}")
         return {}
 
     try:
-        payload = _load_json_object(graph_file, source=source)
+        payload = _load_json_object(resolved_graph, source=source)
     except SpecGuardError as exc:
         errors.append(f"[Architecture] {exc}")
         return {}
@@ -571,19 +598,26 @@ def _validate_system_graph(spec_path: Path, spec_rel: str, errors: List[str]) ->
 def _validate_schemas(
     spec_path: Path,
     repo_root: Path,
+    spec_rel: str,
     errors: List[str],
 ) -> Dict[str, Dict[str, Any]]:
     schemas_dir = spec_path / "schemas"
-    if not schemas_dir.is_dir():
-        errors.append(f"[Schemas] Missing directory {schemas_dir.relative_to(repo_root).as_posix()}")
+    try:
+        resolved_dir, _ = _ensure_path_inside_root(schemas_dir, repo_root, source=f"{spec_rel}/schemas")
+    except SpecGuardError as exc:
+        errors.append(f"[Schemas] {exc}")
+        return {}
+    if not resolved_dir.is_dir():
+        errors.append(f"[Schemas] Missing directory {spec_rel}/schemas")
         return {}
 
     out: Dict[str, Dict[str, Any]] = {}
-    root_res = repo_root.resolve()
-    for schema_file in sorted(schemas_dir.glob("*.schema.json")):
-        rel = schema_file.resolve().relative_to(root_res).as_posix()
+    for schema_file in sorted(resolved_dir.glob("*.schema.json")):
         try:
-            obj = _load_json_object(schema_file, source=rel)
+            resolved_schema, rel = _ensure_path_inside_root(
+                schema_file, repo_root, source=f"{spec_rel}/schemas/{schema_file.name}"
+            )
+            obj = _load_json_object(resolved_schema, source=rel)
             title = _require_nonempty_str(obj.get("title"), field="title", source=rel)
             schema_type = _require_nonempty_str(obj.get("type"), field="type", source=rel)
             props = obj.get("properties")
@@ -604,23 +638,31 @@ def _validate_schemas(
 def _validate_capabilities(
     spec_path: Path,
     repo_root: Path,
+    spec_rel: str,
     nodes_by_id: Mapping[str, Mapping[str, Any]],
     schemas_by_path: Mapping[str, Mapping[str, Any]],
     errors: List[str],
 ) -> Tuple[Dict[str, Dict[str, Any]], Set[str]]:
     cap_dir = spec_path / "capabilities"
-    if not cap_dir.is_dir():
-        errors.append(f"[Capabilities] Missing directory {cap_dir.relative_to(repo_root).as_posix()}")
+    try:
+        resolved_dir, _ = _ensure_path_inside_root(cap_dir, repo_root, source=f"{spec_rel}/capabilities")
+    except SpecGuardError as exc:
+        errors.append(f"[Capabilities] {exc}")
+        return {}, set()
+    if not resolved_dir.is_dir():
+        errors.append(f"[Capabilities] Missing directory {spec_rel}/capabilities")
         return {}, set()
 
     root_res = repo_root.resolve()
     caps: Dict[str, Dict[str, Any]] = {}
     contracts: Set[str] = set()
 
-    for cap_file in sorted(cap_dir.glob("CAP-*.md")):
-        rel = cap_file.resolve().relative_to(root_res).as_posix()
+    for cap_file in sorted(resolved_dir.glob("CAP-*.md")):
         try:
-            raw = cap_file.read_text(encoding="utf-8")
+            resolved_cap, rel = _ensure_path_inside_root(
+                cap_file, repo_root, source=f"{spec_rel}/capabilities/{cap_file.name}"
+            )
+            raw = resolved_cap.read_text(encoding="utf-8")
             parsed = parse_yaml_subset_frontmatter(raw, source=rel)
         except (OSError, UnicodeDecodeError, SpecGuardError) as exc:
             errors.append(f"[Capabilities] {exc}")
@@ -710,20 +752,27 @@ def _validate_capabilities(
 def _validate_decisions(
     spec_path: Path,
     repo_root: Path,
+    spec_rel: str,
     ledger_run_ids: Optional[Set[str]],
     errors: List[str],
 ) -> Dict[str, Dict[str, Any]]:
     dec_dir = spec_path / "decisions"
-    if not dec_dir.is_dir():
-        errors.append(f"[Decisions] Missing directory {dec_dir.relative_to(repo_root).as_posix()}")
+    try:
+        resolved_dir, _ = _ensure_path_inside_root(dec_dir, repo_root, source=f"{spec_rel}/decisions")
+    except SpecGuardError as exc:
+        errors.append(f"[Decisions] {exc}")
+        return {}
+    if not resolved_dir.is_dir():
+        errors.append(f"[Decisions] Missing directory {spec_rel}/decisions")
         return {}
 
-    root_res = repo_root.resolve()
     decs: Dict[str, Dict[str, Any]] = {}
-    for dec_file in sorted(dec_dir.glob("DEC-*.md")):
-        rel = dec_file.resolve().relative_to(root_res).as_posix()
+    for dec_file in sorted(resolved_dir.glob("DEC-*.md")):
         try:
-            raw = dec_file.read_text(encoding="utf-8")
+            resolved_dec, rel = _ensure_path_inside_root(
+                dec_file, repo_root, source=f"{spec_rel}/decisions/{dec_file.name}"
+            )
+            raw = resolved_dec.read_text(encoding="utf-8")
             parsed = parse_yaml_subset_frontmatter(raw, source=rel)
         except (OSError, UnicodeDecodeError, SpecGuardError) as exc:
             errors.append(f"[Decisions] {exc}")
@@ -838,13 +887,7 @@ def _load_ledger_run_ids(ledger_path: Path, errors: List[str]) -> Optional[Set[s
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
         errors.append(f"[Ledger] Failed reading ledger {ledger_path}: {exc}")
         return None
-    run_ids: Set[str] = set()
-    for idx, row in enumerate(rows, start=1):
-        rid = str(row["run_id"]).strip()
-        if rid in run_ids:
-            errors.append(f"[Ledger] Duplicate run_id {rid!r} at row {idx} in {ledger_path}")
-        run_ids.add(rid)
-    return run_ids
+    return {str(row["run_id"]).strip() for row in rows}
 
 
 def _build_coverage(
@@ -921,16 +964,32 @@ def validate_spec(
     if ledger_path is not None:
         ledger_run_ids = _load_ledger_run_ids(Path(ledger_path).resolve(), errors)
 
-    nodes_by_id = _validate_system_graph(spec_path, spec_rel, errors)
-    schemas_by_path = _validate_schemas(spec_path, root, errors)
-    caps, contracts = _validate_capabilities(spec_path, root, nodes_by_id, schemas_by_path, errors)
-    decs = _validate_decisions(spec_path, root, ledger_run_ids, errors)
+    nodes_by_id = _validate_system_graph(spec_path, root, spec_rel, errors)
+    schemas_by_path = _validate_schemas(spec_path, root, spec_rel, errors)
+    caps, contracts = _validate_capabilities(spec_path, root, spec_rel, nodes_by_id, schemas_by_path, errors)
+    decs = _validate_decisions(spec_path, root, spec_rel, ledger_run_ids, errors)
 
     contracts_dir = spec_path / "contracts"
-    if contracts_dir.is_dir():
-        for cf in sorted(contracts_dir.iterdir()):
-            if cf.is_file() and not cf.name.startswith("."):
-                contracts.add(cf.resolve().relative_to(root).as_posix())
+    if contracts_dir.exists() or contracts_dir.is_symlink():
+        try:
+            resolved_contracts_dir, _ = _ensure_path_inside_root(
+                contracts_dir, root, source=f"{spec_rel}/contracts"
+            )
+            if resolved_contracts_dir.is_dir():
+                for cf in sorted(resolved_contracts_dir.iterdir()):
+                    if cf.name.startswith("."):
+                        continue
+                    try:
+                        resolved_cf, rel_cf = _ensure_path_inside_root(
+                            cf, root, source=f"{spec_rel}/contracts/{cf.name}"
+                        )
+                    except SpecGuardError as exc:
+                        errors.append(f"[Contracts] {exc}")
+                        continue
+                    if resolved_cf.is_file():
+                        contracts.add(rel_cf)
+        except SpecGuardError as exc:
+            errors.append(f"[Contracts] {exc}")
 
     _validate_cross_links(nodes_by_id, caps, decs, errors)
     coverage = _build_coverage(caps, decs)
@@ -1109,17 +1168,22 @@ def compile_index(
     root = Path(repo_root).resolve()
     spec_path = root / validated["spec_dir"]
     graph_json, index_md = render_compiled_index(validated)
-    graph_out = spec_path / "spec_graph.json"
-    index_out = spec_path / "SPEC_INDEX.md"
+    try:
+        graph_out, graph_rel = _ensure_path_inside_root(
+            spec_path / "spec_graph.json", root, source=f"{validated['spec_dir']}/spec_graph.json"
+        )
+        index_out, index_rel = _ensure_path_inside_root(
+            spec_path / "SPEC_INDEX.md", root, source=f"{validated['spec_dir']}/SPEC_INDEX.md"
+        )
+    except SpecGuardError as exc:
+        return {"ok": False, "errors": [f"[CompileIndex] {exc}"], "written": []}
+
     graph_out.write_text(graph_json, encoding="utf-8")
     index_out.write_text(index_md, encoding="utf-8")
     return {
         "ok": True,
         "errors": [],
-        "written": [
-            graph_out.relative_to(root).as_posix(),
-            index_out.relative_to(root).as_posix(),
-        ],
+        "written": [graph_rel, index_rel],
     }
 
 
@@ -1141,8 +1205,14 @@ def check_index_fresh(
     errors: List[str] = []
     stale: List[str] = []
     for fname, expected in (("spec_graph.json", expected_json), ("SPEC_INDEX.md", expected_md)):
-        fpath = spec_path / fname
-        rel = fpath.relative_to(root).as_posix()
+        candidate = spec_path / fname
+        fallback_rel = f"{validated['spec_dir']}/{fname}"
+        try:
+            fpath, rel = _ensure_path_inside_root(candidate, root, source=fallback_rel)
+        except SpecGuardError as exc:
+            stale.append(fallback_rel)
+            errors.append(f"[IndexFreshness] {exc}")
+            continue
         if not fpath.is_file():
             stale.append(rel)
             errors.append(f"[IndexFreshness] Missing compiled index file: {rel}")
