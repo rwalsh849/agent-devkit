@@ -2,7 +2,7 @@
   "name": "rule0",
   "displayName": "Rule 0",
   "version": "0.4.0",
-  "description": "Shared Rule 0 AST/diff enforcement, Evidence-Backed SDD spec guard, session shutdown checks, worktree teardown, PR integration trains, and SDLC swarm orchestration.",
+  "description": "Shared Rule 0 AST/diff enforcement, Spec-Driven Iterative Development (SDID) spec guard, session shutdown checks, worktree teardown, PR integration trains, and SDLC swarm orchestration.",
   "suggestedPrompts": [
     "Run a Session Shutdown Check (ssc) on this workspace",
     "Run a Looking-for-Trouble audit across the repository",

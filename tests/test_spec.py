@@ -1,4 +1,4 @@
-"""Unit tests for rule0.spec (5-layer Evidence-Backed SDD validator & index compiler)."""
+"""Unit tests for rule0.spec (5-layer Spec-Driven Iterative Development / SDID validator & index compiler)."""
 
 from __future__ import annotations
 

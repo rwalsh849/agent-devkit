@@ -3,9 +3,9 @@ name: spec-distill-and-audit
 description: Distill empirical code spikes, UI prototypes, experiment ledger runs, and historical PRs/issues into a clean-room spec/ architecture, maintain anti_specs and reopen_triggers, and execute the Cold Clean-Room Rebuild Audit.
 ---
 
-# Evidence-Backed Spec Distillation & Clean-Room Audit (`spec-distill-and-audit`)
+# SDID Spec Distillation & Clean-Room Audit (`spec-distill-and-audit`)
 
-Execute the Two-Stroke SDD methodology defined in `standards/EVIDENCE_BACKED_SDD.md` using `rule0/spec.py`.
+Execute the Spec-Driven Iterative Development (SDID) two-stroke methodology defined in `standards/SDID.md` using `rule0/spec.py`.
 
 ---
 

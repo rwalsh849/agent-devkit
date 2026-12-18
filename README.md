@@ -6,11 +6,11 @@ Shared, harness-agnostic standards, Open Agent Skills, pure-stdlib mechanical en
 
 Projects using AI coding agents rapidly accumulate duplicated governance rules, AST guards, PR merge-train tooling, and session checklists that drift apart across repositories. `rule0` extracts the ~80% that is domain-agnostic into one version-pinned repository while keeping each consumer repo's domain layer thin via `.agents/rule0.json` and an optional `scripts/rule0_repo_checks.py` plugin.
 
-## Engineering Philosophy: Evidence-Backed (Two-Stroke) Spec-Driven Development
+## Engineering Philosophy: Spec-Driven Iterative Development (SDID)
 
-Pure Spec-Driven Development (SDD) assumes you already know the right specification before writing code (`write spec -> generate code`). That assumption breaks down in empirical R&D, machine learning, robotics, and exploratory UI work—where physical constraints, latency budgets, thresholds, and operator ergonomics only emerge by testing against real data and real hardware. Yet the opposite extreme—leaving hard-won discoveries buried inside throwaway UI prototypes, glue scripts, and PR threads—erodes institutional memory and invites agents to repeat failed experiments.
+Traditional Spec-Driven Development (SDD) assumes you can write a perfect specification up front before writing code (`write spec -> generate code`). That assumption breaks down in empirical R&D, machine learning, robotics, and exploratory product work—where physical constraints, latency budgets, thresholds, and operator ergonomics only emerge through trial and error against real data and real hardware. Yet the opposite extreme—leaving hard-won discoveries buried inside throwaway prototypes, glue scripts, and PR threads—erodes institutional memory and invites agents to repeat failed experiments.
 
-**Two-Stroke (Evidence-Backed) SDD** ([`standards/EVIDENCE_BACKED_SDD.md`](standards/EVIDENCE_BACKED_SDD.md)) resolves both failure modes:
+**Spec-Driven Iterative Development (SDID)** ([`standards/SDID.md`](standards/SDID.md)) resolves both failure modes with a two-stroke iterative loop:
 
 1. **Stroke 1 — Explore & Measure First:** Spike prototypes against real data and record every baseline, ablation, Pareto trade-off, and rejected dead end in the append-only experiment ledger (`rule0/ledger.py`).
 2. **Stroke 2 — Distill & Lock into Clean-Room `spec/`:** Distill verified behavior into a 5-layer, stack-independent, UI-agnostic `spec/` tree enforced mechanically by `rule0/spec.py`:
@@ -24,7 +24,7 @@ Pure Spec-Driven Development (SDD) assumes you already know the right specificat
 ## Layout
 
 - `rule0/` — Pure-stdlib Python `>= 3.12` package (`config.py`, `hook_python.py`, `guard.py`, `spec.py`, `ledger.py`, `queue.py`, `train.py`, `worktree.py`, `bootstrap.py`).
-- `standards/` — Harness-agnostic engineering policies (`RULE0.md`, `EVIDENCE_BACKED_SDD.md`, `GITHUB_WORKFLOW.md`, `LOOKING_FOR_TROUBLE.md`, `WORK_QUEUE_AND_TRAIN.md`, `EXPERIMENT_LEDGER.md`, `LONG_JOB_MONITORING.md`).
+- `standards/` — Harness-agnostic engineering policies (`RULE0.md`, `SDID.md`, `GITHUB_WORKFLOW.md`, `LOOKING_FOR_TROUBLE.md`, `WORK_QUEUE_AND_TRAIN.md`, `EXPERIMENT_LEDGER.md`, `LONG_JOB_MONITORING.md`).
 - `skills/` — Open Agent Skills (`SKILL.md` with YAML frontmatter, written in capability terms for any harness, including `adopt-rule0`, `looking-for-trouble`, `rule0-diff-audit`, `session-shutdown-check`, `close-the-worktree`, `pr-integration-train`, `work-queue`, and `spec-distill-and-audit`).
 - `enforcement/` — Portable Git hooks (`pre-commit`, `pre-push`) and reusable GitHub Actions CI (`rule0-ci.yml`).
 - `adapters/antigravity/` — Optional Antigravity plugin bundle, lifecycle hooks (`PreInvocation`/`PreToolUse`/`Stop`), and `/swarm` Mode A orchestration.
@@ -36,7 +36,7 @@ Pure Spec-Driven Development (SDD) assumes you already know the right specificat
 ```bash
 python3 rule0/guard.py --repo-root . --check --no-cache
 python3 -m unittest discover -s tests -v
-# In consumer repos adopting Clean-Room Spec-Driven Development:
+# In consumer repos adopting Spec-Driven Iterative Development (SDID):
 python3 rule0/spec.py --repo-root . --check --check-index-fresh
 ```
 

@@ -1,4 +1,4 @@
-"""Fail-closed Evidence-Backed (Two-Stroke) SDD validator and deterministic index compiler.
+"""Fail-closed Spec-Driven Iterative Development (SDID) validator and deterministic index compiler.
 
 Pure Python standard library (`>= 3.12`) enforcing the 5-layer clean-room `spec/` architecture:
   1. `spec/architecture/system_graph.json` (acyclic DAG, tier allowlist, forbidden dependencies)
@@ -1231,7 +1231,7 @@ def check_index_fresh(
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="rule0 Evidence-Backed SDD Spec Guard & Index Compiler")
+    parser = argparse.ArgumentParser(description="rule0 Spec-Driven Iterative Development (SDID) Guard & Index Compiler")
     parser.add_argument("--repo-root", type=str, default=".", help="Target repository root")
     parser.add_argument("--spec-dir", type=str, default="spec", help="Spec directory relative to --repo-root")
     parser.add_argument("--check", action="store_true", help="Validate all 5 clean-room spec layers fail-closed")

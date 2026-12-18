@@ -1,17 +1,17 @@
-# Evidence-Backed (Two-Stroke) Spec-Driven Development
+# Spec-Driven Iterative Development (SDID)
 
 > Harness-agnostic clean-room specification standard enforced mechanically via `rule0/spec.py` and audited via `skills/spec-distill-and-audit/SKILL.md`.
 
 ---
 
-## 1. Core Philosophy: Why Two-Stroke SDD
+## 1. Core Philosophy: Why SDID (Spec-Driven Iterative Development)
 
-Pure Spec-Driven Development (SDD) assumes you already know the right specification before writing code (`write spec -> generate code`). That assumption breaks down in empirical R&D, machine learning, robotics, hardware integration, and exploratory UI work where physics, latency budgets, failure modes, and operator workflows can only be discovered by running real experiments against real data. Conversely, leaving discovered invariants buried inside throwaway UI prototypes, scripts, or PR comments destroys institutional memory.
+Traditional Spec-Driven Development (SDD) assumes you can write a perfect specification up front before writing code (`write spec -> generate code`). In real-world software, empirical R&D, machine learning, robotics, hardware integration, and exploratory UI work, that assumption breaks down — physics, latency budgets, failure modes, edge cases, and operator workflows only emerge through trial and error against real data and real hardware. Conversely, leaving hard-won discoveries buried inside throwaway prototypes, glue scripts, or PR comments destroys institutional memory and invites agents to repeat failed experiments.
 
-**Two-Stroke (Evidence-Backed) SDD** resolves both failure modes:
+**Spec-Driven Iterative Development (SDID)** resolves both failure modes with a continuous two-stroke loop:
 
-1. **Stroke 1 — Explore & Measure First:** Prototype spikes, run ablations against real inputs, and log every win, Pareto trade-off, and rejected dead end in the append-only experiment ledger (`rule0/ledger.py`, `standards/EXPERIMENT_LEDGER.md`).
-2. **Stroke 2 — Distill & Lock into Clean-Room `spec/`:** Distill verified physics, fail-closed invariants, UI-agnostic capabilities, typed schemas, stack-independent contracts, and evidence-anchored architectural decisions (including explicit `anti_specs` and `reopen_triggers`) into `spec/`, verified mechanically by `rule0/spec.py` and audited via a **Cold Clean-Room Rebuild Audit**.
+1. **Stroke 1 — Explore, Measure & Iterate First:** Prototype spikes, run ablations against real inputs, and log every win, Pareto trade-off, and rejected dead end in the append-only experiment ledger (`rule0/ledger.py`, `standards/EXPERIMENT_LEDGER.md`).
+2. **Stroke 2 — Distill, Lock & Reopen on Evidence:** Distill verified physics, fail-closed invariants, UI-agnostic capabilities, typed schemas, stack-independent contracts, and evidence-anchored architectural decisions (including explicit `anti_specs` and falsifiable `reopen_triggers`) into `spec/`, verified mechanically by `rule0/spec.py` and audited via a **Cold Clean-Room Rebuild Audit**. Whenever new data trips a `reopen_trigger`, iterate back through Stroke 1 and update `spec/` cleanly.
 
 Implementation code (`src/`, `frontend/`, `sim/`) may be refactored or regenerated at any time; `spec/` remains the stack-independent, UI-agnostic source of truth.
 
